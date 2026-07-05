@@ -1,9 +1,11 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from .cities import resolve_city
 from .client import RiftboundClient, format_pairing, format_standing
+from .export import export_events
 
 
 def cmd_search(client: RiftboundClient, args: argparse.Namespace) -> None:
@@ -88,6 +90,31 @@ def cmd_report(client: RiftboundClient, args: argparse.Namespace) -> None:
         print(format_standing(row))
 
 
+def cmd_export_csv(client: RiftboundClient, args: argparse.Namespace) -> None:
+    if args.city:
+        lat, lon = resolve_city(args.city)
+    else:
+        lat, lon = args.lat, args.lon
+    if lat is None or lon is None:
+        print("error: pass --city NAME or both --lat and --lon", file=sys.stderr)
+        sys.exit(2)
+
+    print(f"Searching for events within {args.radius} miles of ({lat}, {lon})...", file=sys.stderr)
+    events = list(client.search_events(latitude=lat, longitude=lon, num_miles=args.radius))
+    print(f"Found {len(events)} event(s). Fetching pairings and standings...", file=sys.stderr)
+
+    out_dir = Path(args.out_dir)
+    pairings_path = out_dir / args.pairings_file
+    standings_path = out_dir / args.standings_file
+    pairings_count, standings_count = export_events(client, events, pairings_path, standings_path)
+
+    print(
+        f"\nWrote {pairings_count} pairing row(s) to {pairings_path}\n"
+        f"Wrote {standings_count} standing row(s) to {standings_path}",
+        file=sys.stderr,
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="riftbound-scraper",
@@ -124,6 +151,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_report.add_argument("--round", type=int, default=None, help="Round number (default: latest completed)")
     p_report.add_argument("--json", action="store_true")
     p_report.set_defaults(func=cmd_report)
+
+    p_export = sub.add_parser(
+        "export-csv", help="Export pairings + standings for every event near a location to CSV"
+    )
+    eloc = p_export.add_mutually_exclusive_group(required=True)
+    eloc.add_argument("--city", help="Known city name, e.g. 'Abu Dhabi' (see cities.py)")
+    eloc.add_argument("--lat", type=float, help="Latitude (use with --lon)")
+    p_export.add_argument("--lon", type=float, help="Longitude (use with --lat)")
+    p_export.add_argument("--radius", type=float, default=50, help="Search radius in miles (default 50)")
+    p_export.add_argument("--out-dir", default=".", help="Directory to write CSV files into (default: current dir)")
+    p_export.add_argument("--pairings-file", default="pairings.csv", help="Pairings CSV filename")
+    p_export.add_argument("--standings-file", default="standings.csv", help="Standings CSV filename")
+    p_export.set_defaults(func=cmd_export_csv)
 
     return parser
 

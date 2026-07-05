@@ -45,6 +45,18 @@ python -m riftbound_scraper report 315067 --round 3
 
 Add `--json` to any command for raw machine-readable output.
 
+Export pairings + standings for *every* event near a location (every round of
+every event) to CSV in one go:
+
+```
+python -m riftbound_scraper export-csv --city "Abu Dhabi" --radius 50 --out-dir output
+```
+
+Writes `output/pairings.csv` and `output/standings.csv` (filenames
+configurable via `--pairings-file`/`--standings-file`). One row per
+match/standing per round per event, tagged with `event_id`/`event_name` so
+they can be filtered or joined back together.
+
 ## How it works
 
 - `GET /api/v2/events/` — search, filtered by `game_slug=riftbound`,
